@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+pydantic
+huggingface_hub
+Torch with CUDA support is critical for performance
+torch
+torchaudio
+transformers
+accelerate
+sentencepiece
+requests
+python-dotenv

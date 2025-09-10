@@ -1,0 +1,66 @@
+# .github/workflows/main.yml
+
+name: Build and Deploy to GKE
+
+# This workflow runs on any push to the 'main' branch
+on:
+  push:
+    branches:
+      - main
+
+# Environment variables available to all jobs in the workflow
+env:
+  GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  GKE_CLUSTER: atc-translator-cluster # Your GKE cluster name
+  GKE_ZONE: us-central1-a # The zone of your GKE cluster
+  ARTIFACT_REGISTRY: us-central1-docker.pkg.dev # Use the location of your Artifact Registry
+  REPO_NAME: atc-translator-repo # Your Artifact Registry repo name
+  DEPLOYMENT_NAME: atc-translator-gpu-deployment # The name of your K8s deployment
+  IMAGE_NAME: atc-translator
+
+jobs:
+  build-and-deploy:
+    name: Build and Deploy
+    runs-on: ubuntu-latest
+
+    # Add 'id-token' with the intended permissions.
+    permissions:
+      contents: 'read'
+      id-token: 'write'
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Authenticate to Google Cloud
+      id: auth
+      uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@v2
+
+    - name: Configure Docker
+      run: gcloud auth configure-docker ${{ env.ARTIFACT_REGISTRY }}
+
+    - name: Build Docker Image
+      run: |
+        docker build \
+          --tag "${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPO_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}" \
+          --tag "${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPO_NAME }}/${{ env.IMAGE_NAME }}:latest" \
+          .
+
+    - name: Push Docker Image
+      run: |
+        docker push --all-tags "${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPO_NAME }}/${{ env.IMAGE_NAME }}"
+
+    - name: Deploy to GKE
+      run: |
+        # Get GKE credentials
+        gcloud container clusters get-credentials ${{ env.GKE_CLUSTER }} --zone ${{ env.GKE_ZONE }}
+
+        # Deploy the new image to the GKE cluster
+        kubectl set image deployment/${{ env.DEPLOYMENT_NAME }} \
+          atc-translator-app=${{ env.ARTIFACT_REGISTRY }}/${{ env.GCP_PROJECT_ID }}/${{ env.REPO_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}

@@ -1,0 +1,13 @@
+# gcp/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: atc-translator-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: atc-translator
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 80

@@ -1,0 +1,36 @@
+# gcp/deployment-gpu.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atc-translator-gpu-deployment
+spec:
+  replicas: 1 # GPUs are expensive, start with 1 replica
+  selector:
+    matchLabels:
+      app: atc-translator
+  template:
+    metadata:
+      labels:
+        app: atc-translator
+    spec:
+      # This section ensures the pod is scheduled on a GPU node
+      nodeSelector:
+        cloud.google.com/gke-accelerator: nvidia-tesla-t4
+      tolerations:
+      - key: "nvidia.com/gpu"
+        operator: "Exists"
+        effect: "NoSchedule"
+      containers:
+      - name: atc-translator-app
+        image: gcr.io/your-gcp-project-id/atc-translator:latest # Image will be replaced by Cloud Build
+        ports:
+        - containerPort: 80
+        # CRITICAL: Request GPU resources and significant memory/CPU
+        resources:
+          limits:
+            nvidia.com/gpu: "1" # Requesting 1 GPU
+            memory: "16Gi"
+            cpu: "4"
+          requests:
+            memory: "12Gi"
+            cpu: "2"
